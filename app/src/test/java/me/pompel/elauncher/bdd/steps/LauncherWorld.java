@@ -654,6 +654,59 @@ public class LauncherWorld {
         return ok[0];
     }
 
+    /** Board variant: the dashboard's own back hand-over (same steal-then-
+     * hand-over model as the launcher's, played on the dashboard scenario). */
+    public void edgePullThenSystemBackOnBoard(String side) {
+        dashboardScenario.onActivity(a -> {
+            int w = a.getResources().getDisplayMetrics().widthPixels;
+            int h = a.getResources().getDisplayMetrics().heightPixels;
+            int x = "left".equals(side) ? 10 : w - 10;
+            int dx = "left".equals(side) ? 40 : -40;
+            long now = android.os.SystemClock.uptimeMillis();
+            dispatch(android.view.MotionEvent.obtain(now, now,
+                    android.view.MotionEvent.ACTION_DOWN, x, h - 20, 0), a);
+            for (int i = 1; i <= 2; i++) {
+                dispatch(android.view.MotionEvent.obtain(now, now + i * 16L,
+                        android.view.MotionEvent.ACTION_MOVE, x + i * dx, h - 20, 0), a);
+            }
+            dispatch(android.view.MotionEvent.obtain(now, now + 48,
+                    android.view.MotionEvent.ACTION_CANCEL, x + 2 * dx, h - 20, 0), a);
+        });
+        idle();
+        int edge = "left".equals(side)
+                ? android.window.BackEvent.EDGE_LEFT : android.window.BackEvent.EDGE_RIGHT;
+        lastBoardBackEdge = edge;
+        dashboardScenario.onActivity(a -> {
+            a.systemBackStarted(edge);
+            a.systemBackInvoked();
+        });
+        idle();
+    }
+
+    /** Edge of the last edgePullThenSystemBackOnBoard hand-over. */
+    int lastBoardBackEdge;
+
+    /** Whether the dashboard's predictive-back callback (API 33+) is registered. */
+    public boolean boardBackInvokedRegistered() {
+        return dashboard().isBackInvokedRegistered();
+    }
+
+    /** Whether the board pre-armed its own directional close animation for the
+     * system back hand-over (the dashboard mirror of
+     * closeTransitionOverridesSystemBack). */
+    public boolean boardCloseTransitionOverridesSystemBack() {
+        boolean[] ok = {false};
+        int[] expected = me.pompel.elauncher.MainActivity.swipeLaunchAnimations(
+                lastBoardBackEdge == android.window.BackEvent.EDGE_LEFT ? -1 : 1);
+        dashboardScenario.onActivity(a -> {
+            org.robolectric.shadows.ShadowActivity.OverriddenActivityTransition t =
+                    shadowOf(a).getOverriddenActivityTransition(
+                            android.app.Activity.OVERRIDE_TRANSITION_CLOSE);
+            ok[0] = t != null && t.enterAnim == expected[0] && t.exitAnim == expected[1];
+        });
+        return ok[0];
+    }
+
     /** Drives MainActivity.onBackPressed() directly (edge gesture flags are its input). */
     public void pressBack() {
         scenario.onActivity(a -> a.onBackPressed());

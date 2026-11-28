@@ -62,3 +62,20 @@ Feature: Fling back out of the eBoard dashboard
     When I call the home launcher
     Then the home screen is visible
     And the main view reclaims the home task over the board
+
+  Scenario: An edge pull handed over by the system closes the board with the swipe animation
+    When I fling right on the home screen
+    And the eBoard dashboard opens on screen
+    And I pull inward from the right edge and the system hands over back on the board
+    Then the board owns the system back press
+    And the board's close transition overrides the system back animation
+    And the home screen is visible
+
+  Scenario: The mirrored edge pull keeps the mirrored animation
+    And the right gesture is assigned to eBoard
+    When I fling left on the home screen
+    And the eBoard dashboard opens on screen
+    And I pull inward from the left edge and the system hands over back on the board
+    Then the board owns the system back press
+    And the board's close transition overrides the system back animation
+    And the home screen is visible

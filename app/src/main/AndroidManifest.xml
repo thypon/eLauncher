@@ -50,6 +50,7 @@
 
         <activity
             android:name=".DashboardActivity"
+            android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:icon="@mipmap/ic_eboard"
             android:label="eBoard"
