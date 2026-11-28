@@ -46,6 +46,15 @@ Feature: Edge gestures and back navigation
     Then the launcher owns the system back press
     And the "com.fixtures.cool" app is launched
     And the launched activity animates in from the right
+    And the launcher's close transition overrides the system back animation
+
+  Scenario: A left edge pull handed over by the system launches with the swipe animation
+    Given the app "Cool" is assigned to the left gesture
+    When I pull inward from the left edge and the system hands over back
+    Then the launcher owns the system back press
+    And the "com.fixtures.cool" app is launched
+    And the launched activity animates in from the left
+    And the launcher's close transition overrides the system back animation
 
   Scenario: A fast inward fling from the left edge opens the configured app
     Given the app "Cool" is assigned to the left gesture

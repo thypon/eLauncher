@@ -111,6 +111,14 @@ public class GestureSteps {
                 world.backInvokedRegistered());
     }
 
+    @Then("the launcher's close transition overrides the system back animation")
+    public void closeTransitionOverridesSystemBack() {
+        assertTrue("the launcher did not pre-arm its own directional close "
+                        + "animation for the system back hand-over, so the commit "
+                        + "transitions with the system's backwards default",
+                world.closeTransitionOverridesSystemBack());
+    }
+
     @When("I fling outward from the {word} screen edge")
     public void flingOutwardFromEdge(String side) {
         world.edgeFling(side, false);
