@@ -11,6 +11,8 @@ import me.pompel.elauncher.MainActivity;
 import me.pompel.elauncher.R;
 import me.pompel.elauncher.SettingsActivity;
 
+import static org.junit.Assert.assertTrue;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -95,6 +97,18 @@ public class GestureSteps {
     @When("I fling inward from the {word} screen edge")
     public void flingInwardFromEdge(String side) {
         world.edgeFling(side, true);
+    }
+
+    @When("I pull inward from the {word} edge and the system hands over back")
+    public void pullInwardAndSystemBack(String side) {
+        world.edgePullThenSystemBack(side);
+    }
+
+    @Then("the launcher owns the system back press")
+    public void launcherOwnsSystemBackPress() {
+        assertTrue("the launcher has not registered its predictive-back callback, "
+                        + "so the system keeps running its own back animation over the launch",
+                world.backInvokedRegistered());
     }
 
     @When("I fling outward from the {word} screen edge")

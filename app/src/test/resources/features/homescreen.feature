@@ -179,6 +179,15 @@ Feature: Home screen slots
     When I long-press home slot 0 with a drifting finger
     Then the app picker shows Cancel left of "Add link"
 
+  Scenario: Finger drift after the long press opens the picker, not a drag
+    Given the home screen has 2 slots configured
+    And home slot 0 is assigned to "Beta"
+    And the launcher is started
+    When I long-press home slot 0 and then drift
+    Then the app picker shows Cancel left of "Add link"
+    And home slot 0 is labeled "Beta"
+    And home slot 1 is labeled "App"
+
   Scenario: A picked-up slot reorders live and keeps following the finger
     Given the home screen has 3 slots configured
     And home slot 0 is assigned to "Alpha"

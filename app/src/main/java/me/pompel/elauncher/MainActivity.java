@@ -216,9 +216,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void safeStartActivity(Intent intent) {
-        if (intent != null) {
-            System.out.println("DIAGSTART " + intent + "\n" + android.util.Log.getStackTraceString(new Throwable()));
-        }
         int[] anims = swipeLaunchAnimations(swipeEnterDirection);
         swipeEnterDirection = 0;
         if (intent == null) return;
@@ -272,6 +269,55 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public void onBackPressed() {
+        handleBack();
+    }
+
+    /** BDD visibility for the back-ownership regression: whether the
+     * predictive-back callback (API 33+) is currently registered. */
+    public boolean isBackInvokedRegistered() {
+        return backInvokedRegistered;
+    }
+
+    /** Whether the predictive-back callback (API 33+) is currently registered,
+     * exposed for the BDD regression that pins the back-press ownership. */
+    boolean backInvokedRegistered;
+    private android.window.OnBackInvokedCallback backInvokedCallback;
+
+    /** The single back-press handler, shared by the legacy onBackPressed
+     * dispatch and the predictive-back OnBackInvokedCallback (API 33+).
+     * Owning the back press matters on modern gesture-nav devices: a launch
+     * performed inside the system's own back transition gets the system's
+     * back-direction animation instead of the launcher's directional swipe
+     * animation. Registering the callback makes the system hand the event
+     * over without running its own animation, so the directional slide
+     * applies. */
+    void handleBack() {
+        if (isBackGesture) {
+            // Block back gestures - do nothing
+        } else if (isLeftEdge) {
+            launchGesturePackageOrDefault("left_gesture_package",
+                getDefaultLeftGestureIntent());
+        } else if (isRightEdge) {
+            launchGesturePackageOrDefault("right_gesture_package",
+                getDefaultBrowserIntent());
+        }
+        // Reset flags
+        isBackGesture = false;
+        isLeftEdge = false;
+        isRightEdge = false;
+    }
+
+    private void registerBackInvokedCallback() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        android.window.OnBackInvokedCallback callback = this::handleBack;
+        backInvokedCallback = callback;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        backInvokedRegistered = true;
+    }
+
+    @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         switch (ev.getAction()) {
             case MotionEvent.ACTION_DOWN:
@@ -315,23 +361,6 @@ public class MainActivity extends AppCompatActivity {
         return super.dispatchTouchEvent(ev);
     }
 
-    @Override 
-    public void onBackPressed() { 
-        if (isBackGesture) {
-            // Block back gestures - do nothing
-        } else if (isLeftEdge) {
-            launchGesturePackageOrDefault("left_gesture_package",
-                getDefaultLeftGestureIntent());
-        } else if (isRightEdge) {
-            launchGesturePackageOrDefault("right_gesture_package",
-                getDefaultBrowserIntent());
-        }
-        // Reset flags
-        isBackGesture = false;
-        isLeftEdge = false;
-        isRightEdge = false;
-    }
-
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
@@ -340,6 +369,8 @@ public class MainActivity extends AppCompatActivity {
         prefs = PreferenceManager.getDefaultSharedPreferences(this);
 
         applyOrientationLock();
+
+        registerBackInvokedCallback();
 
         // Get system dark mode as default
         boolean isDarkMode = LauncherTheme.isDarkMode(prefs, getResources());
@@ -538,6 +569,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(packageChangeReceiver);
+        if (backInvokedRegistered && Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
+            backInvokedCallback = null;
+            backInvokedRegistered = false;
+        }
         super.onDestroy();
     }
 
@@ -569,6 +605,15 @@ public class MainActivity extends AppCompatActivity {
                         return true;
                     }
                     if (slotDragPending) {
+                        // A real finger wobbles after the long-press haptic;
+                        // only a deliberate drag-sized vertical move (the
+                        // paging-slop threshold) may start a reorder. Smaller
+                        // drift keeps the long press pending, so releasing
+                        // still opens the app picker.
+                        float drift = Math.abs(ev.getRawY() - slotDownRawY);
+                        if (drift < ViewConfiguration.get(v.getContext()).getScaledPagingTouchSlop()) {
+                            return false;
+                        }
                         slotDragging = true;
                         slotDragView = (TextView) v;
                         slotOrigIndex = ((ViewGroup) v.getParent()).indexOfChild(v);
