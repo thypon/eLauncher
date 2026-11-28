@@ -30,6 +30,11 @@ public class HomeSteps {
         world.longPressSlot(slot);
     }
 
+    @When("I long-press home slot {int} and then drift")
+    public void iLongPressSlotThenDrift(int slot) {
+        world.longPressSlotThenDrift(slot);
+    }
+
     @When("I select {string} in the app picker")
     public void iSelectInPicker(String label) {
         world.pickAppInDialog(label);

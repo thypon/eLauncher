@@ -34,15 +34,24 @@ Feature: Edge gestures and back navigation
     When I fling inward from the right screen edge
     Then the browser picker opens
 
-  Scenario: A fast inward fling from the left edge opens the configured app
-    Given the app "Cool" is assigned to the left gesture
-    When I fling inward from the left screen edge
-    Then the "com.fixtures.cool" app is launched
-
   Scenario: A fast inward fling from the right edge opens the configured app
     Given the app "Cool" is assigned to the right gesture
     When I fling inward from the right screen edge
     Then the "com.fixtures.cool" app is launched
+    And the launched activity animates in from the right
+
+  Scenario: A right edge pull handed over by the system launches with the swipe animation
+    Given the app "Cool" is assigned to the right gesture
+    When I pull inward from the right edge and the system hands over back
+    Then the launcher owns the system back press
+    And the "com.fixtures.cool" app is launched
+    And the launched activity animates in from the right
+
+  Scenario: A fast inward fling from the left edge opens the configured app
+    Given the app "Cool" is assigned to the left gesture
+    When I fling inward from the left screen edge
+    Then the "com.fixtures.cool" app is launched
+    And the launched activity animates in from the left
 
   Scenario: An outward fling from the edge launches nothing
     When I fling outward from the left screen edge

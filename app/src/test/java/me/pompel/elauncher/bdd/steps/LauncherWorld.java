@@ -73,6 +73,10 @@ public class LauncherWorld {
         org.robolectric.shadows.ShadowApplication shadowApp =
                 org.robolectric.Shadows.shadowOf((Application) appContext());
         shadowApp.clearNextStartedActivities();
+        // dialogs leak across scenarios of the same feature sandbox: without
+        // the reset, "the app picker shows …" assertions would pass against a
+        // stale dialog from an earlier scenario
+        org.robolectric.shadows.ShadowDialog.reset();
     }
 
     /** Clears the shadow AppWidgetManager's provider/widget bookkeeping. */
@@ -591,6 +595,38 @@ public class LauncherWorld {
         idle();
     }
 
+    /** Whether the predictive-back callback (API 33+) is registered, i.e. the
+     * system hands back presses over to the launcher instead of running its
+     * own back animation. */
+    public boolean backInvokedRegistered() {
+        return activity().isBackInvokedRegistered();
+    }
+
+    /** Models what a real device does with an inward edge pull: the system's
+     * gesture monitor steals the touch mid-stream (the app sees an early
+     * CANCEL, before the back gesture marker) and then hands the back press
+     * over. */
+    public void edgePullThenSystemBack(String side) {
+        scenario.onActivity(a -> {
+            int w = a.getResources().getDisplayMetrics().widthPixels;
+            int h = a.getResources().getDisplayMetrics().heightPixels;
+            int x = "left".equals(side) ? 10 : w - 10;
+            int dx = "left".equals(side) ? 40 : -40;
+            long now = android.os.SystemClock.uptimeMillis();
+            dispatch(android.view.MotionEvent.obtain(now, now,
+                    android.view.MotionEvent.ACTION_DOWN, x, h - 20, 0), a);
+            for (int i = 1; i <= 2; i++) {
+                dispatch(android.view.MotionEvent.obtain(now, now + i * 16L,
+                        android.view.MotionEvent.ACTION_MOVE, x + i * dx, h - 20, 0), a);
+            }
+            dispatch(android.view.MotionEvent.obtain(now, now + 48,
+                    android.view.MotionEvent.ACTION_CANCEL, x + 2 * dx, h - 20, 0), a);
+        });
+        idle();
+        scenario.onActivity(a -> a.onBackPressed());
+        idle();
+    }
+
     /** Drives MainActivity.onBackPressed() directly (edge gesture flags are its input). */
     public void pressBack() {
         scenario.onActivity(a -> a.onBackPressed());
@@ -972,6 +1008,34 @@ public class LauncherWorld {
             }
             idle(hold);
             target.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now + hold,
+                    android.view.MotionEvent.ACTION_UP, x, y, 0));
+        });
+        idle();
+    }
+
+    /** Long-presses a slot and only then lets the finger wobble a little —
+     * the way a real finger drifts after the long-press haptic. The drift must
+     * open the app picker on release, not start a reorder drag. */
+    public void longPressSlotThenDrift(int slot) {
+        scenario.onActivity(a -> {
+            android.widget.LinearLayout home = (android.widget.LinearLayout) a.findViewById(R.id.HomeScreen);
+            View target = home.getChildAt(slot);
+            int hold = android.view.ViewConfiguration.getLongPressTimeout() + 150;
+            int slop = android.view.ViewConfiguration.get(a).getScaledTouchSlop();
+            int paging = android.view.ViewConfiguration.get(a).getScaledPagingTouchSlop();
+            long now = android.os.SystemClock.uptimeMillis();
+            float x = target.getWidth() / 2f;
+            float y = target.getHeight() / 2f;
+            float drift = (slop + paging) / 2f;
+            target.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
+                    android.view.MotionEvent.ACTION_DOWN, x, y, 0));
+            idle(hold);
+            // The long press has fired; small wobbles must not turn into a drag.
+            target.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now + hold,
+                    android.view.MotionEvent.ACTION_MOVE, x, y + drift, 0));
+            target.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now + hold + 16,
+                    android.view.MotionEvent.ACTION_MOVE, x, y + drift / 2, 0));
+            target.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now + hold + 32,
                     android.view.MotionEvent.ACTION_UP, x, y, 0));
         });
         idle();
