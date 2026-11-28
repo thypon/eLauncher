@@ -25,6 +25,8 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import android.provider.Settings;
@@ -239,7 +241,7 @@ public class MainActivity extends AppCompatActivity {
     /** Enter/exit animation resource ids for a directional swipe launch, as
      * {enterResId, exitResId} for the launched and the calling activity; null
      * keeps the system default animation. */
-    static int[] swipeLaunchAnimations(int direction) {
+    public static int[] swipeLaunchAnimations(int direction) {
         switch (direction) {
             case -1: return new int[]{ R.anim.slide_in_left, R.anim.slide_out_right };
             case 1:  return new int[]{ R.anim.slide_in_right, R.anim.slide_out_left };
@@ -285,22 +287,25 @@ public class MainActivity extends AppCompatActivity {
     private android.window.OnBackInvokedCallback backInvokedCallback;
 
     /** The single back-press handler, shared by the legacy onBackPressed
-     * dispatch and the predictive-back OnBackInvokedCallback (API 33+).
-     * Owning the back press matters on modern gesture-nav devices: a launch
-     * performed inside the system's own back transition gets the system's
-     * back-direction animation instead of the launcher's directional swipe
-     * animation. Registering the callback makes the system hand the event
-     * over without running its own animation, so the directional slide
-     * applies. */
+     * dispatch and the system back hand-over (API 33+). Owning the back press
+     * matters on modern gesture-nav devices: a launch performed inside the
+     * system's own back transition gets the system's back-direction animation
+     * instead of the launcher's directional swipe animation. Registering the
+     * callback makes the system hand the event over without running its own
+     * animation, so the directional slide applies. */
     void handleBack() {
+        int edge = systemBackEdge;
+        systemBackEdge = NO_EDGE;
         if (isBackGesture) {
             // Block back gestures - do nothing
-        } else if (isLeftEdge) {
-            launchGesturePackageOrDefault("left_gesture_package",
-                getDefaultLeftGestureIntent());
-        } else if (isRightEdge) {
+        } else if (edge == BackEvent.EDGE_RIGHT || (edge == NO_EDGE && isRightEdge)) {
+            // A right-edge pull is a forward navigation: same app and same
+            // animation as the plain right-to-left swipe.
             launchGesturePackageOrDefault("right_gesture_package",
                 getDefaultBrowserIntent());
+        } else if (edge == BackEvent.EDGE_LEFT || (edge == NO_EDGE && isLeftEdge)) {
+            launchGesturePackageOrDefault("left_gesture_package",
+                getDefaultLeftGestureIntent());
         }
         // Reset flags
         isBackGesture = false;
@@ -308,9 +313,63 @@ public class MainActivity extends AppCompatActivity {
         isRightEdge = false;
     }
 
+    /** Sentinel for "no system back gesture in flight"; BackEvent only
+     * exposes EDGE_LEFT/EDGE_RIGHT, so the launcher keeps its own. */
+    static final int NO_EDGE = -1;
+
+    /** Edge the in-flight system back gesture started on, or NO_EDGE. The
+     * app never sees the stolen touch stream, so this is the only way to
+     * know which side the user pulled. */
+    int systemBackEdge = NO_EDGE;
+
+    /** System back hand-over, start of the gesture (API 34+): records the
+     * pulled edge and pre-arms the launcher's own directional close
+     * animation, so the commit transitions with the same slide a plain
+     * swipe gets — the system applies these instead of its default
+     * back-direction animation (overridePendingTransition is ignored for
+     * system-initiated back transitions). */
+    public void systemBackStarted(int swipeEdge) {
+        systemBackEdge = swipeEdge;
+        if (Build.VERSION.SDK_INT < 34) return;
+        int[] anims = animationsEnabled()
+                ? swipeLaunchAnimations(swipeEdge == BackEvent.EDGE_LEFT ? -1 : 1)
+                : new int[]{0, 0};
+        if (anims != null) {
+            overrideActivityTransition(
+                    android.app.Activity.OVERRIDE_TRANSITION_CLOSE, anims[0], anims[1]);
+        }
+    }
+
+    /** System back hand-over, commit (API 34+). */
+    public void systemBackInvoked() {
+        handleBack();
+    }
+
     private void registerBackInvokedCallback() {
         if (Build.VERSION.SDK_INT < 33) return;
-        android.window.OnBackInvokedCallback callback = this::handleBack;
+        android.window.OnBackInvokedCallback callback;
+        if (Build.VERSION.SDK_INT >= 34) {
+            // Implementing OnBackAnimationCallback keeps the system from
+            // running its own predictive back animation during the pull; the
+            // launcher stays put (deliberately minimal) and the commit slides
+            // the launched app in via the pre-armed transition override.
+            callback = new OnBackAnimationCallback() {
+                @Override public void onBackStarted(BackEvent event) {
+                    systemBackStarted(event.getSwipeEdge());
+                }
+                @Override public void onBackProgressed(BackEvent event) {
+                    systemBackEdge = event.getSwipeEdge();
+                }
+                @Override public void onBackCancelled() {
+                    systemBackEdge = NO_EDGE;
+                }
+                @Override public void onBackInvoked() {
+                    systemBackInvoked();
+                }
+            };
+        } else {
+            callback = this::handleBack;
+        }
         backInvokedCallback = callback;
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);

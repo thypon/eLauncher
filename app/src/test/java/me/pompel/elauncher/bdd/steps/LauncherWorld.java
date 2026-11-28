@@ -604,8 +604,9 @@ public class LauncherWorld {
 
     /** Models what a real device does with an inward edge pull: the system's
      * gesture monitor steals the touch mid-stream (the app sees an early
-     * CANCEL, before the back gesture marker) and then hands the back press
-     * over. */
+     * CANCEL, before the back gesture marker) and then hands the back gesture
+     * over to the launcher's OnBackAnimationCallback, which reports the edge
+     * the pull started on before the commit lands. */
     public void edgePullThenSystemBack(String side) {
         scenario.onActivity(a -> {
             int w = a.getResources().getDisplayMetrics().widthPixels;
@@ -623,8 +624,34 @@ public class LauncherWorld {
                     android.view.MotionEvent.ACTION_CANCEL, x + 2 * dx, h - 20, 0), a);
         });
         idle();
-        scenario.onActivity(a -> a.onBackPressed());
+        int edge = "left".equals(side)
+                ? android.window.BackEvent.EDGE_LEFT : android.window.BackEvent.EDGE_RIGHT;
+        lastSystemBackEdge = edge;
+        scenario.onActivity(a -> {
+            a.systemBackStarted(edge);
+            a.systemBackInvoked();
+        });
         idle();
+    }
+
+    /** Edge of the last edgePullThenSystemBack hand-over. */
+    int lastSystemBackEdge;
+
+    /** Whether the launcher pre-armed its own directional close animation for
+     * the system back hand-over — the regression pin for the backwards commit
+     * animation on Android 14+, where the system ignores
+     * overridePendingTransition for system-initiated transitions. */
+    public boolean closeTransitionOverridesSystemBack() {
+        boolean[] ok = {false};
+        int[] expected = me.pompel.elauncher.MainActivity.swipeLaunchAnimations(
+                lastSystemBackEdge == android.window.BackEvent.EDGE_LEFT ? -1 : 1);
+        scenario.onActivity(a -> {
+            org.robolectric.shadows.ShadowActivity.OverriddenActivityTransition t =
+                    shadowOf(a).getOverriddenActivityTransition(
+                            android.app.Activity.OVERRIDE_TRANSITION_CLOSE);
+            ok[0] = t != null && t.enterAnim == expected[0] && t.exitAnim == expected[1];
+        });
+        return ok[0];
     }
 
     /** Drives MainActivity.onBackPressed() directly (edge gesture flags are its input). */
