@@ -414,4 +414,20 @@ public class DashboardSteps {
     public void boardHasPixelMarginBetweenWidgets(float dp) {
         assertEquals(Math.round(dp * world.density()), world.stackGapPx());
     }
+
+    @When("I pull inward from the {word} edge and the system hands over back on the board")
+    public void iPullInwardOnBoard(String side) {
+        world.edgePullThenSystemBackOnBoard(side);
+    }
+
+    @Then("the board owns the system back press")
+    public void boardOwnsSystemBack() {
+        assertTrue(world.boardBackInvokedRegistered());
+    }
+
+    @Then("the board's close transition overrides the system back animation")
+    public void boardCloseTransitionOverrides() {
+        assertTrue("expected the board to pre-arm its directional close transition for the system back hand-over",
+                world.boardCloseTransitionOverridesSystemBack());
+    }
 }

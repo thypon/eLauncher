@@ -22,6 +22,10 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -136,6 +140,7 @@ public class DashboardActivity extends AppCompatActivity {
         setContentView(R.layout.activity_dashboard);
         entryDirection = getIntent().getIntExtra(EXTRA_ENTRY_DIRECTION, 0);
         flingDetector = new GestureDetector(this, new FlingListener());
+        registerBackInvokedCallback();
         // the system back/forward edge gesture must not fight the disabled
         // entry fling: exclude the entry side's edge from the system gesture
         // zones (no-op below API 29 and for direct launches)
@@ -214,12 +219,102 @@ public class DashboardActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (backInvokedCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
+            backInvokedCallback = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
     public void onBackPressed() {
+        handleBoardBack();
+    }
+
+    /** BDD visibility for the back-ownership regression: whether the
+     * predictive-back callback (API 33+) is currently registered. */
+    public boolean isBackInvokedRegistered() {
+        return backInvokedRegistered;
+    }
+
+    boolean backInvokedRegistered;
+    private android.window.OnBackInvokedCallback backInvokedCallback;
+
+    /** The single back handler for the board, shared by the legacy
+     * onBackPressed dispatch and the system back hand-over (API 33+). Owning
+     * the back press matters on modern gesture-nav devices: a close performed
+     * inside the system's own back transition gets the system's back-direction
+     * animation instead of the board's directional slide. Registering the
+     * callback makes the system hand the event over without running its own
+     * animation, so the board closes with the same slide the exit fling gets. */
+    void handleBoardBack() {
+        int edge = systemBackEdge;
+        systemBackEdge = MainActivity.NO_EDGE;
         if (isEditing()) {
             exitEditMode();
             return;
         }
-        super.onBackPressed();
+        exitToLauncher(edge == BackEvent.EDGE_LEFT ? -1
+                : edge == BackEvent.EDGE_RIGHT ? 1
+                : -entryDirection);
+    }
+
+    /** Edge the in-flight system back gesture started on, or NO_EDGE. */
+    int systemBackEdge = MainActivity.NO_EDGE;
+
+    /** System back hand-over, start of the gesture (API 34+): records the
+     * pulled edge and pre-arms the board's own directional close animation,
+     * so the commit transitions with the same slide the exit fling gets —
+     * the system applies these instead of its default back-direction
+     * animation (overridePendingTransition is ignored for system-initiated
+     * back transitions). */
+    public void systemBackStarted(int swipeEdge) {
+        systemBackEdge = swipeEdge;
+        if (Build.VERSION.SDK_INT < 34) return;
+        int[] anims = animationsEnabled()
+                ? MainActivity.swipeLaunchAnimations(swipeEdge == BackEvent.EDGE_LEFT ? -1 : 1)
+                : new int[]{0, 0};
+        if (anims != null) {
+            overrideActivityTransition(
+                    android.app.Activity.OVERRIDE_TRANSITION_CLOSE, anims[0], anims[1]);
+        }
+    }
+
+    /** System back hand-over, commit (API 34+). */
+    public void systemBackInvoked() {
+        handleBoardBack();
+    }
+
+    private void registerBackInvokedCallback() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        android.window.OnBackInvokedCallback callback;
+        if (Build.VERSION.SDK_INT >= 34) {
+            // Implementing OnBackAnimationCallback keeps the system from
+            // running its own predictive back animation during the pull; the
+            // board stays put (deliberately minimal) and the commit slides
+            // the launcher home back in via the pre-armed transition override.
+            callback = new OnBackAnimationCallback() {
+                @Override public void onBackStarted(BackEvent event) {
+                    systemBackStarted(event.getSwipeEdge());
+                }
+                @Override public void onBackProgressed(BackEvent event) {
+                    systemBackEdge = event.getSwipeEdge();
+                }
+                @Override public void onBackCancelled() {
+                    systemBackEdge = MainActivity.NO_EDGE;
+                }
+                @Override public void onBackInvoked() {
+                    systemBackInvoked();
+                }
+            };
+        } else {
+            callback = this::handleBoardBack;
+        }
+        backInvokedCallback = callback;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        backInvokedRegistered = true;
     }
 
     @Override
