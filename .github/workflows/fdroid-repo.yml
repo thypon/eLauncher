@@ -74,7 +74,7 @@ jobs:
         uses: actions/setup-java@v4 # c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4 # 42ebad84b0585498c0413b0967cf4e80ec0e1d19

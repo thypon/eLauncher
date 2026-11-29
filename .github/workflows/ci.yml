@@ -19,7 +19,7 @@ jobs:
         uses: actions/setup-java@v4 # c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       # ubuntu-latest images ship ANDROID_HOME preinstalled with common platforms/build-tools.
 
