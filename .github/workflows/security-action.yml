@@ -19,6 +19,6 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           fetch-depth: 0
-      - uses: brave/security-action/actions/main@main
+      - uses: brave/security-action/actions/main@a99a6d5b4c617c8d9835d35ccaa0a688f71f90a1 # main
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
