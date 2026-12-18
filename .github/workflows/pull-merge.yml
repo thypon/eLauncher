@@ -22,7 +22,7 @@ jobs:
       # pull-merge main (no action-side support needed).
       OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
     steps:
-      - uses: brave/pull-merge@main
+      - uses: brave/pull-merge@3ffa019225e1af1ff203415a439b7dcd912d477f # main
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
